@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Oshiq Qalb Ijod — Karaoke</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #111; color: #fff; }
+    .card { background: #1d1d24; border-radius: 14px; padding: 16px; }
+    input { width: 100%; padding: 12px; border-radius: 10px; border: 0; box-sizing: border-box; }
+    button { width: 100%; padding: 12px; border-radius: 10px; border: 0; background: #e11d48; color: #fff; font-weight: 600; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Oshiq Qalb Ijod</h2>
+    <p>Minusovka qidiruv va ovozli xona</p>
+    <input id="q" placeholder="Qoʻshiq yoki minusovka nomini yozing..." />
+    <button onclick="sendSearch()">Qidirish</button>
+  </div>
+  <script>
+    const tg = window.Telegram?.WebApp;
+    tg?.ready();
+    tg?.expand();
+    function sendSearch() {
+      const val = document.getElementById('q').value.trim();
+      tg?.sendData(JSON.stringify({ action: 'search', query: val }));
+    }
+  </script>
+</body>
+</html>
