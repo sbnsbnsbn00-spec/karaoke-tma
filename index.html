@@ -1,32 +1,388 @@
 <!doctype html>
 <html lang="uz">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Oshiq Qalb Ijod — Karaoke</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <style>
-    body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #111; color: #fff; }
-    .card { background: #1d1d24; border-radius: 14px; padding: 16px; }
-    input { width: 100%; padding: 12px; border-radius: 10px; border: 0; box-sizing: border-box; }
-    button { width: 100%; padding: 12px; border-radius: 10px; border: 0; background: #e11d48; color: #fff; font-weight: 600; margin-top: 10px; }
-  </style>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Oshiq Qalb Ijod — Karaoke</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root {
+  --bg: #0e0e13;
+  --card: #191922;
+  --panel: #232330;
+  --accent: #e11d48;
+  --accent-2: #2563eb;
+  --text: #f5f5fa;
+  --muted: #a8a8b8;
+  --border: #313144;
+}
+* { box-sizing: border-box; }
+body {
+  font-family: system-ui, -apple-system, sans-serif;
+  margin: 0;
+  padding: 14px;
+  background: var(--bg);
+  color: var(--text);
+}
+.app { max-width: 680px; margin: 0 auto; display: grid; gap: 12px; }
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px;
+}
+h2, h3 { margin: 0 0 6px; }
+p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+input, select {
+  flex: 1;
+  min-width: 160px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+}
+button {
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 0;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+button.secondary { background: var(--panel); border: 1px solid var(--border); }
+button.active { background: var(--accent-2); }
+.results, .messages { display: grid; gap: 8px; margin-top: 10px; }
+.item {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.player-bar {
+  display: grid;
+  gap: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+}
+.badge {
+  display: inline-block;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(225, 29, 72, 0.18);
+  color: #fda4af;
+  margin-left: 6px;
+}
+.chat-box {
+  max-height: 240px;
+  overflow-y: auto;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.msg {
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 14px;
+}
+.msg.sys { background: rgba(37, 99, 235, 0.16); color: #bfdbfe; font-size: 12px; }
+.msg-head { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+.muted { color: var(--muted); font-size: 13px; }
+</style>
 </head>
 <body>
+<div class="app">
   <div class="card">
-    <h2>Oshiq Qalb Ijod</h2>
-    <p>Minusovka qidiruv va ovozli xona</p>
-    <input id="q" placeholder="Qoʻshiq yoki minusovka nomini yozing..." />
-    <button onclick="sendSearch()">Qidirish</button>
+    <h2>Oshiq Qalb Ijod <span id="roomBadge" class="badge">Xona #1</span></h2>
+    <p>Minusovka qidiruv, ijro rejimi va ovozli xona chati</p>
+    <div class="row">
+      <input id="q" placeholder="Qoʻshiq yoki minusovka nomini yozing..." onkeydown="if(event.key==='Enter') runSearch()" />
+      <button onclick="runSearch()">Qidirish</button>
+    </div>
+    <div id="results" class="results"></div>
   </div>
-  <script>
-    const tg = window.Telegram?.WebApp;
-    tg?.ready();
-    tg?.expand();
-    function sendSearch() {
-      const val = document.getElementById('q').value.trim();
-      tg?.sendData(JSON.stringify({ action: 'search', query: val }));
+
+  <div class="card">
+    <h3>Ijro paneli</h3>
+    <div class="player-bar">
+      <div>
+        <strong id="nowTitle">Trek tanlanmagan</strong>
+        <div id="nowMeta" class="meta">Roʻyxatdan minusovka tanlang</div>
+      </div>
+      <div class="row">
+        <button id="modeMinus" class="active" onclick="setMode('minus')">Faqat Minus</button>
+        <button id="modeVocal" class="secondary" onclick="setMode('vocal')">Vokal + Minus</button>
+        <select id="pitchSelect" onchange="updateAudioParams()" title="Tonallik">
+          <option value="0.89">Ton: -2 (Past)</option>
+          <option value="1" selected>Ton: 0 (Asl)</option>
+          <option value="1.12">Ton: +2 (Yuqori)</option>
+        </select>
+      </div>
+      <div class="row">
+        <button onclick="playTrack()">Ijro etish</button>
+        <button class="secondary" onclick="stopTrack()">Toʻxtatish</button>
+        <button class="secondary" onclick="sendCurrentToBot()">Botga yuborish</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Xona muloqoti</h3>
+    <div class="row" style="margin-bottom:8px;">
+      <select id="roomSelect" onchange="switchRoom()">
+        <option value="Xona #1">Xona #1 — Estrada</option>
+        <option value="Xona #2">Xona #2 — Lirik</option>
+        <option value="Xona #3">Xona #3 — Akustik</option>
+      </select>
+      <input id="nickInput" placeholder="Ismingiz..." onchange="saveNick()" />
+    </div>
+    <div id="chatBox" class="chat-box"></div>
+    <div class="row" style="margin-top:8px;">
+      <input id="chatInput" placeholder="Xonaga xabar yozing..." onkeydown="if(event.key==='Enter') sendChat()" />
+      <button onclick="sendChat()">Yuborish</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const tg = window.Telegram?.WebApp;
+tg?.ready();
+tg?.expand();
+
+const TRACKS = [
+  { id: 1, title: "Yomgʻirlar (Minusovka)", artist: "Mahalliy ijro", room: "Xona #1", baseFreq: 220, bpm: 92 },
+  { id: 2, title: "Sogʻinch (Karaoke)", artist: "Oshiq Qalb", room: "Xona #2", baseFreq: 246.94, bpm: 84 },
+  { id: 3, title: "Bahor oqshomi (Minusovka)", artist: "Akustik", room: "Xona #3", baseFreq: 261.63, bpm: 100 },
+  { id: 4, title: "Kechki shahar (Minusovka)", artist: "Studio Mix", room: "Xona #1", baseFreq: 196.0, bpm: 108 }
+];
+
+let currentTrack = TRACKS[0];
+let playMode = 'minus'; // 'minus' | 'vocal'
+let audioCtx = null;
+let loopTimer = null;
+let stepIndex = 0;
+
+const tgUser = tg?.initDataUnsafe?.user;
+const nickEl = document.getElementById('nickInput');
+nickEl.value = localStorage.getItem('oq_nick') || tgUser?.first_name || 'Mehmon';
+
+function saveNick() {
+  localStorage.setItem('oq_nick', nickEl.value.trim() || 'Mehmon');
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, m => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[m]));
+}
+
+function renderTracks(list) {
+  const box = document.getElementById('results');
+  if (!list.length) {
+    box.innerHTML = '<div class="item"><span class="muted">Mos minusovka topilmadi.</span></div>';
+    return;
+  }
+  box.innerHTML = list.map(t => `
+    <div class="item">
+      <div>
+        <strong>${escapeHtml(t.title)}</strong>
+        <div class="meta">${escapeHtml(t.artist)} · ${escapeHtml(t.room)}</div>
+      </div>
+      <button onclick="selectTrack(${t.id})">Tanlash</button>
+    </div>
+  `).join('');
+}
+
+function selectTrack(id) {
+  const found = TRACKS.find(t => t.id === id);
+  if (!found) return;
+  currentTrack = found;
+  document.getElementById('roomSelect').value = found.room;
+  switchRoom(false);
+  updatePlayerUI();
+  addSystemMsg(`«${found.title}» tanlandi.`);
+}
+
+function updatePlayerUI() {
+  document.getElementById('nowTitle').textContent = currentTrack.title;
+  document.getElementById('nowMeta').textContent = `${currentTrack.artist} · ${currentTrack.room} · Rejim: ${playMode === 'minus' ? 'Faqat Minus' : 'Vokal + Minus'}`;
+}
+
+function setMode(mode) {
+  playMode = mode;
+  document.getElementById('modeMinus').className = mode === 'minus' ? 'active' : 'secondary';
+  document.getElementById('modeVocal').className = mode === 'vocal' ? 'active' : 'secondary';
+  updatePlayerUI();
+  addSystemMsg(`Ijro rejimi oʻzgardi: ${mode === 'minus' ? 'Faqat Minus' : 'Vokal + Minus'}.`);
+}
+
+function updateAudioParams() {
+  if (loopTimer) {
+    stopTrack();
+    playTrack();
+  }
+}
+
+function playTone(freq, duration, type, gainVal) {
+  if (!audioCtx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new Ctx();
+  }
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, now);
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + duration + 0.02);
+}
+
+function playTrack() {
+  stopTrack();
+  const pitch = parseFloat(document.getElementById('pitchSelect').value || '1');
+  const intervalMs = Math.round((60 / currentTrack.bpm) * 1000 / 2);
+  const chords = [1, 1.25, 1.5, 1.33];
+  const melodyOffsets = [2, 2.25, 2.5, 2.66, 2.5, 2.25, 2, 1.5];
+
+  addSystemMsg(`Ijro boshlandi: ${currentTrack.title} (${playMode === 'minus' ? 'Minus' : 'Vokal + Minus'}).`);
+
+  loopTimer = setInterval(() => {
+    const chordMult = chords[Math.floor(stepIndex / 4) % chords.length];
+    const rootFreq = currentTrack.baseFreq * pitch * chordMult;
+
+    // Minusovka akkordi va bas
+    playTone(rootFreq * 0.5, 0.28, 'triangle', 0.08);
+    if (stepIndex % 2 === 0) {
+      playTone(rootFreq * 1.25, 0.2, 'sine', 0.04);
     }
-  </script>
+
+    // Foydalanuvchi xohlagan rejimda vokal yoʻnalishi
+    if (playMode === 'vocal') {
+      const melMult = melodyOffsets[stepIndex % melodyOffsets.length];
+      playTone(currentTrack.baseFreq * pitch * melMult, 0.22, 'sawtooth', 0.03);
+    }
+    stepIndex++;
+  }, intervalMs);
+}
+
+function stopTrack() {
+  if (loopTimer) {
+    clearInterval(loopTimer);
+    loopTimer = null;
+  }
+}
+
+function runSearch() {
+  const q = document.getElementById('q').value.trim().toLowerCase();
+  if (!q) {
+    renderTracks(TRACKS);
+    return;
+  }
+  const filtered = TRACKS.filter(t =>
+    t.title.toLowerCase().includes(q) ||
+    t.artist.toLowerCase().includes(q) ||
+    t.room.toLowerCase().includes(q)
+  );
+  renderTracks(filtered);
+}
+
+function sendCurrentToBot() {
+  const payload = {
+    action: 'karaoke_session',
+    track: currentTrack.title,
+    room: currentTrack.room,
+    mode: playMode,
+    pitch: document.getElementById('pitchSelect').value
+  };
+  if (tg?.initDataUnsafe?.user) {
+    tg.sendData(JSON.stringify(payload));
+  } else {
+    addSystemMsg('Brauzer rejimi: botga yuboriladigan JSON tayyorlandi.');
+  }
+}
+
+function getRoomKey() {
+  const room = document.getElementById('roomSelect').value;
+  return 'oq_chat_' + room;
+}
+
+function loadMessages() {
+  const raw = localStorage.getItem(getRoomKey());
+  return raw ? JSON.parse(raw) : [];
+}
+
+function saveMessages(msgs) {
+  localStorage.setItem(getRoomKey(), JSON.stringify(msgs.slice(-60)));
+}
+
+function renderChat() {
+  const box = document.getElementById('chatBox');
+  const msgs = loadMessages();
+  if (!msgs.length) {
+    box.innerHTML = '<div class="msg sys">Xona boʻsh. Birinchi xabarni yozing yoki minusovka tanlang.</div>';
+    return;
+  }
+  box.innerHTML = msgs.map(m => m.system
+    ? `<div class="msg sys">${escapeHtml(m.text)}</div>`
+    : `<div class="msg"><div class="msg-head"><strong>${escapeHtml(m.user)}</strong><span>${escapeHtml(m.time)}</span></div><div>${escapeHtml(m.text)}</div></div>`
+  ).join('');
+  box.scrollTop = box.scrollHeight;
+}
+
+function addSystemMsg(text) {
+  const msgs = loadMessages();
+  msgs.push({ system: true, text, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+  saveMessages(msgs);
+  renderChat();
+}
+
+function sendChat() {
+  const input = document.getElementById('chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+  saveNick();
+  const msgs = loadMessages();
+  msgs.push({
+    system: false,
+    user: nickEl.value.trim() || 'Mehmon',
+    text,
+    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  });
+  saveMessages(msgs);
+  input.value = '';
+  renderChat();
+}
+
+function switchRoom(announce = true) {
+  const room = document.getElementById('roomSelect').value;
+  document.getElementById('roomBadge').textContent = room;
+  renderChat();
+  if (announce) addSystemMsg(`${room} ga oʻtildi.`);
+}
+
+// Boshlangʻich holat
+renderTracks(TRACKS);
+updatePlayerUI();
+switchRoom(false);
+</script>
 </body>
 </html>
