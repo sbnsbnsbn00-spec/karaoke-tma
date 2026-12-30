@@ -320,64 +320,136 @@ function sendCurrentToBot() {
   }
 }
 
-function getRoomKey() {
-  const room = document.getElementById('roomSelect').value;
-  return 'oq_chat_' + room;
+const DB_URL = "https://oshiq-qalb-chat-default-rtdb.firebaseio.com";
+let chatPollTimer = null;
+let lastRenderedHash = "";
+
+function roomName() {
+  return document.getElementById('roomSelect').value;
 }
 
-function loadMessages() {
-  const raw = localStorage.getItem(getRoomKey());
-  return raw ? JSON.parse(raw) : [];
+function roomKey() {
+  return encodeURIComponent(roomName().replace(/[^a-zA-Z0-9_-]/g, '_'));
 }
 
-function saveMessages(msgs) {
-  localStorage.setItem(getRoomKey(), JSON.stringify(msgs.slice(-60)));
+function roomPath() {
+  return `${DB_URL}/rooms/${roomKey()}/messages.json`;
 }
 
-function renderChat() {
-  const box = document.getElementById('chatBox');
-  const msgs = loadMessages();
-  if (!msgs.length) {
-    box.innerHTML = '<div class="msg sys">Xona boʻsh. Birinchi xabarni yozing yoki minusovka tanlang.</div>';
-    return;
+function cacheKey() {
+  return `oq_cache_${roomKey()}`;
+}
+
+function currentNick() {
+  const val = (typeof nickEl !== 'undefined' && nickEl && nickEl.value) ? nickEl.value.trim() : '';
+  return (val || 'Mehmon').slice(0, 32);
+}
+
+function formatTime() {
+  return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+async function fetchMessages() {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 5000);
+  try {
+    const res = await fetch(`${roomPath()}?orderBy="$key"&limitToLast=60`, { signal: ctrl.signal });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    if (!data || typeof data !== 'object') return [];
+    const list = Object.entries(data).map(([id, v]) => ({ id, ...(v || {}) }));
+    try { localStorage.setItem(cacheKey(), JSON.stringify(list)); } catch {}
+    return list;
+  } catch {
+    try {
+      const cached = localStorage.getItem(cacheKey());
+      return cached ? JSON.parse(cached) : [];
+    } catch {
+      return [];
+    }
+  } finally {
+    clearTimeout(timer);
   }
-  box.innerHTML = msgs.map(m => m.system
-    ? `<div class="msg sys">${escapeHtml(m.text)}</div>`
-    : `<div class="msg"><div class="msg-head"><strong>${escapeHtml(m.user)}</strong><span>${escapeHtml(m.time)}</span></div><div>${escapeHtml(m.text)}</div></div>`
-  ).join('');
-  box.scrollTop = box.scrollHeight;
 }
 
-function addSystemMsg(text) {
-  const msgs = loadMessages();
-  msgs.push({ system: true, text, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
-  saveMessages(msgs);
-  renderChat();
+function buildChatHtml(msgs) {
+  const me = currentNick();
+  if (!msgs.length) {
+    return '<div class="msg sys">Xona boʻsh. Birinchi xabarni yozing yoki minusovka tanlang.</div>';
+  }
+  return msgs.map(m => {
+    const text = escapeHtml((m.text || '').slice(0, 800));
+    const time = escapeHtml(m.time || '');
+    if (m.system) {
+      return `<div class="msg sys">${text}</div>`;
+    }
+    const user = escapeHtml((m.user || 'Mehmon').slice(0, 32));
+    const mine = (m.user === me) ? ' me' : '';
+    return `<div class="msg${mine}"><div class="msg-head"><strong>${user}</strong><span>${time}</span></div><div>${text}</div></div>`;
+  }).join('');
 }
 
-function sendChat() {
+async function renderChat(force = false) {
+  const box = document.getElementById('chatBox');
+  if (!box) return;
+  const msgs = await fetchMessages();
+  const html = buildChatHtml(msgs);
+  const hash = html.length + ':' + (msgs[msgs.length - 1]?.id || '');
+  if (!force && hash === lastRenderedHash) return;
+  lastRenderedHash = hash;
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
+  box.innerHTML = html;
+  if (nearBottom || force) box.scrollTop = box.scrollHeight;
+}
+
+async function postMessage(payload) {
+  try {
+    await fetch(roomPath(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+  } catch {}
+  await renderChat(true);
+}
+
+async function addSystemMsg(text) {
+  await postMessage({
+    system: true,
+    text: String(text).slice(0, 240),
+    time: formatTime(),
+    ts: Date.now()
+  });
+}
+
+async function sendChat() {
   const input = document.getElementById('chatInput');
+  if (!input) return;
   const text = input.value.trim();
   if (!text) return;
-  saveNick();
-  const msgs = loadMessages();
-  msgs.push({
-    system: false,
-    user: nickEl.value.trim() || 'Mehmon',
-    text,
-    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  });
-  saveMessages(msgs);
+  if (typeof saveNick === 'function') saveNick();
   input.value = '';
-  renderChat();
+  input.focus();
+  await postMessage({
+    system: false,
+    user: currentNick(),
+    text: text.slice(0, 800),
+    time: formatTime(),
+    ts: Date.now()
+  });
 }
 
 function switchRoom(announce = true) {
-  const room = document.getElementById('roomSelect').value;
-  document.getElementById('roomBadge').textContent = room;
-  renderChat();
+  const room = roomName();
+  const badge = document.getElementById('roomBadge');
+  if (badge) badge.textContent = room;
+  lastRenderedHash = "";
+  renderChat(true);
+  if (chatPollTimer) clearInterval(chatPollTimer);
+  chatPollTimer = setInterval(() => renderChat(false), 2000);
   if (announce) addSystemMsg(`${room} ga oʻtildi.`);
 }
+
 
 // Boshlangʻich holat
 renderTracks(TRACKS);
